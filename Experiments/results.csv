@@ -1,0 +1,7 @@
+date,experiment,notebook,configuration,metric,value,seed,commit
+2026-12-23,baseline_part1_reperformance,01_blackjack_part1_reperformed.ipynb,"S17 BJ3:2 hit/stand only infinite-deck",overall_ev_per_hand,-0.024208,20261223,0089c19
+2026-12-23,baseline_part1_reperformance,01_blackjack_part1_reperformed.ipynb,infinite-deck,p_blackjack,0.047337,20261223,0089c19
+2026-12-23,baseline_part1_reperformance,01_blackjack_part1_reperformed.ipynb,6-deck finite,p_blackjack,0.047489,20261223,0089c19
+2026-12-23,baseline_part1_reperformance,01_blackjack_part1_reperformed.ipynb,hit_until_17,p_bust_exact,0.281593,20261223,0089c19
+2026-12-23,baseline_part1_reperformance,01_blackjack_part1_reperformed.ipynb,dealer_upcard_6,p_dealer_bust_exact,0.4232,20261223,0089c19
+2026-12-23,baseline_part1_reperformance,01_blackjack_part1_reperformed.ipynb,dealer_upcard_A,p_dealer_bust_exact,0.1665,20261223,0089c19
