@@ -15,7 +15,7 @@ peek, hit/stand only.
 ## 2026-12-23 — Experiment 02: Doubling down
 
 - **Notebook:** `notebooks/02_doubling_down.ipynb`
-- **Commit:** `pending`
+- **Commit:** `a6b8eb5`
 - **Hypothesis:** adding doubling (first two cards, one card then stand,
   2× bet) closes more than half the baseline −2.42% EV gap.
 - **Design:** exact DP for hit/stand/double at every total × upcard and
