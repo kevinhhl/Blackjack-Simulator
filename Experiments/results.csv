@@ -5,3 +5,10 @@ date,experiment,notebook,configuration,metric,value,seed,commit
 2026-12-23,baseline_part1_reperformance,01_blackjack_part1_reperformed.ipynb,hit_until_17,p_bust_exact,0.281593,20261223,0089c19
 2026-12-23,baseline_part1_reperformance,01_blackjack_part1_reperformed.ipynb,dealer_upcard_6,p_dealer_bust_exact,0.4232,20261223,0089c19
 2026-12-23,baseline_part1_reperformance,01_blackjack_part1_reperformed.ipynb,dealer_upcard_A,p_dealer_bust_exact,0.1665,20261223,0089c19
+2026-12-23,doubling_down,02_doubling_down.ipynb,"S17 BJ3:2 hit/stand/double infinite-deck",overall_ev_per_hand,-0.010867,20261223,pending
+2026-12-23,doubling_down,02_doubling_down.ipynb,"S17 BJ3:2 hit/stand/double infinite-deck",ev_gain_vs_hit_stand_pp,1.334,20261223,pending
+2026-12-23,doubling_down,02_doubling_down.ipynb,"S17 BJ3:2 hit/stand/double infinite-deck",share_of_baseline_gap_closed,0.551,20261223,pending
+2026-12-23,doubling_down,02_doubling_down.ipynb,"S17 BJ3:2 hit/stand/double infinite-deck",p_double_optimal,0.093554,20261223,pending
+2026-12-23,doubling_down,02_doubling_down.ipynb,"S17 BJ3:2 hit/stand/double infinite-deck",gain_per_double_units,0.142599,20261223,pending
+2026-12-23,doubling_down,02_doubling_down.ipynb,"Monte Carlo 1000000 hands hit/stand/double",mc_ev_per_hand,-0.010483,20261223,pending
+2026-12-23,doubling_down,02_doubling_down.ipynb,"Monte Carlo 1000000 hands hit/stand/double",mc_se,0.001109,20261223,pending

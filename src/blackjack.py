@@ -244,6 +244,117 @@ def overall_ev_hit_stand_only() -> float:
 
 
 # --------------------------------------------------------------------------
+# Doubling down (first two cards only: one card, then stand, 2x bet)
+# --------------------------------------------------------------------------
+
+@lru_cache(maxsize=None)
+def _double_ev_state(state: tuple[int, bool], upcard: int) -> float:
+    """EV of doubling from `state`, in units of the original bet.
+
+    Exactly one card is taken and the hand then stands on a doubled bet,
+    so a bust loses 2 units and any standing total is settled at 2x the
+    ordinary stand EV for that total (dealer peeked, as elsewhere).
+    """
+    if is_bust(state):
+        return -2.0
+    ev = 0.0
+    for card, p in zip(CARD_VALUES, CARD_PROBS):
+        new_state = add_card(state, card)
+        if is_bust(new_state):
+            ev -= p
+        else:
+            ev += p * stand_ev(best_total(new_state), upcard)
+    return 2.0 * ev
+
+
+def double_ev(total: int, soft: bool, upcard: int) -> float:
+    """Exact EV of doubling a hard/soft total against `upcard`."""
+    return _double_ev_state(state_for_total(total, soft), upcard)
+
+
+def hit_stand_double_ev(total: int, soft: bool, upcard: int) -> dict:
+    """Hit / stand / double EVs for a two-card total; action in {H, S, D}.
+
+    The hit EV allows optimal hit/stand afterwards but no further double
+    (doubling is a first-decision option only).
+    """
+    state = state_for_total(total, soft)
+    evs = {
+        "stand_ev": stand_ev(total, upcard),
+        "hit_ev": _hit_ev_state(state, upcard),
+        "double_ev": _double_ev_state(state, upcard),
+    }
+    best = max(evs, key=evs.get)
+    evs["optimal_ev"] = evs[best]
+    evs["action"] = {"stand_ev": "S", "hit_ev": "H", "double_ev": "D"}[best]
+    return evs
+
+
+def _optimal_ev_state_with_double(state: tuple[int, bool], upcard: int) -> float:
+    """Optimal first-decision EV when doubling is also available."""
+    if is_bust(state):
+        return -1.0
+    return max(
+        stand_ev(best_total(state), upcard),
+        _hit_ev_state(state, upcard),
+        _double_ev_state(state, upcard),
+    )
+
+
+def overall_ev_with_doubling() -> float:
+    """EV per hand, optimal hit/stand/double, BJ pays 3:2, dealer peeks.
+
+    Pairs are played as their totals (no splitting yet), so this isolates
+    the value of doubling alone against `overall_ev_hit_stand_only`.
+    """
+    ev = 0.0
+    for (a, pa), (b, pb), (u, pu) in product(
+        zip(CARD_VALUES, CARD_PROBS), repeat=3
+    ):
+        p = pa * pb * pu
+        p_dealer_bj = dealer_blackjack_prob(u)
+        if is_blackjack((a, b)):
+            ev += p * (1 - p_dealer_bj) * 1.5  # push if dealer also has BJ
+        else:
+            ev += p * (
+                p_dealer_bj * -1.0
+                + (1 - p_dealer_bj)
+                * _optimal_ev_state_with_double(hand_state((a, b)), u)
+            )
+    return ev
+
+
+def doubling_opportunity_stats() -> dict:
+    """How often doubling is optimal, and what it gains, per hand dealt.
+
+    Frequencies/gains are unconditional (per initial hand, including
+    blackjack hands, which are never doubled), so the gain equals the
+    difference between the two overall EVs exactly.
+    """
+    p_double = 0.0
+    gain = 0.0
+    for (a, pa), (b, pb), (u, pu) in product(
+        zip(CARD_VALUES, CARD_PROBS), repeat=3
+    ):
+        if is_blackjack((a, b)):
+            continue
+        p = pa * pb * pu * (1 - dealer_blackjack_prob(u))
+        state = hand_state((a, b))
+        best_without = max(
+            stand_ev(best_total(state), u), _hit_ev_state(state, u)
+        )
+        d_ev = _double_ev_state(state, u)
+        if d_ev > best_without:
+            p_double += p
+            gain += p * (d_ev - best_without)
+    return {
+        "p_double_optimal": p_double,
+        "gain_per_hand": gain,
+        "gain_per_double": gain / p_double if p_double else 0.0,
+    }
+
+
+# --------------------------------------------------------------------------
 # Monte Carlo (seeded, same infinite-deck distribution as the exact model)
 # --------------------------------------------------------------------------
 
@@ -298,3 +409,95 @@ def simulate_dealer(n: int, upcard: int, seed: int) -> np.ndarray:
         active = (_best_totals(low, has_ace) < 17) & (low <= 21)
     totals = _best_totals(low, has_ace)
     return np.where(low > 21, 22, totals)
+
+
+def simulate_overall_payoffs(
+    n: int, seed: int, allow_double: bool = False
+) -> np.ndarray:
+    """Seeded payoffs (units of original bet) under optimal play.
+
+    Optimal hit/stand, plus doubling on the first decision if
+    `allow_double`.  Pairs are played as totals (no splitting), dealer
+    stands on all 17s and peeks, player blackjack pays 3:2 -- exactly the
+    model behind `overall_ev_hit_stand_only` / `overall_ev_with_doubling`,
+    so the sample mean validates those exact EVs.
+    """
+    rng = np.random.default_rng(seed)
+    player = _draw(rng, (n, 2))
+    upcard = _draw(rng, n)
+    hole = _draw(rng, n)
+    low = player.sum(axis=1).astype(int)
+    has_ace = (player == 1).any(axis=1)
+    player_bj = _best_totals(low, has_ace) == 21
+    dealer_bj = ((upcard == 1) & (hole == 10)) | ((upcard == 10) & (hole == 1))
+
+    payoff = np.zeros(n)
+    payoff[player_bj & ~dealer_bj] = 1.5
+    payoff[dealer_bj & ~player_bj] = -1.0
+    # Both blackjack pushes (payoff stays 0).
+
+    active = ~player_bj & ~dealer_bj
+    bet = np.ones(n)
+    first_decision = np.ones(n, dtype=bool)
+    action_cache: dict = {}
+
+    def optimal_action(state, up, can_double):
+        key = (state, up, can_double)
+        if key not in action_cache:
+            evs = {
+                "S": stand_ev(best_total(state), up),
+                "H": _hit_ev_state(state, up),
+            }
+            if can_double:
+                evs["D"] = _double_ev_state(state, up)
+            action_cache[key] = max(evs, key=evs.get)
+        return action_cache[key]
+
+    standing = np.zeros(n, dtype=bool)
+    while active.any():
+        idx = np.flatnonzero(active)
+        actions = np.array([
+            optimal_action(
+                (int(low[i]), bool(has_ace[i])), int(upcard[i]),
+                bool(allow_double and first_decision[i]),
+            )
+            for i in idx
+        ])
+        first_decision[idx] = False
+
+        stand_idx = idx[actions == "S"]
+        standing[stand_idx] = True
+        active[stand_idx] = False
+
+        draw_idx = idx[actions != "S"]
+        if len(draw_idx):
+            bet[draw_idx[actions[actions != "S"] == "D"]] = 2.0
+            drawn = _draw(rng, len(draw_idx))
+            low[draw_idx] += drawn
+            has_ace[draw_idx] |= drawn == 1
+            bust = low[draw_idx] > 21
+            payoff[draw_idx[bust]] = -bet[draw_idx[bust]]
+            active[draw_idx[bust]] = False
+            # Doubled hands stand after one card; hit hands play on.
+            doubled = actions[actions != "S"] == "D"
+            done = draw_idx[doubled & ~bust]
+            standing[done] = True
+            active[done] = False
+
+    # Dealer plays out only against standing player hands.
+    if standing.any():
+        idx = np.flatnonzero(standing)
+        d_low = (upcard[idx] + hole[idx]).astype(int)
+        d_ace = (upcard[idx] == 1) | (hole[idx] == 1)
+        d_active = _best_totals(d_low, d_ace) < 17
+        while d_active.any():
+            drawn = _draw(rng, int(d_active.sum()))
+            d_low[d_active] += drawn
+            d_ace[d_active] |= drawn == 1
+            d_active = (_best_totals(d_low, d_ace) < 17) & (d_low <= 21)
+        d_total = np.where(d_low > 21, 22, _best_totals(d_low, d_ace))
+        p_total = _best_totals(low[idx], has_ace[idx])
+        payoff[idx] = bet[idx] * np.sign(
+            np.where(d_total == 22, 1, p_total - d_total)
+        )
+    return payoff

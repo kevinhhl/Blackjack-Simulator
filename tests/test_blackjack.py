@@ -86,6 +86,42 @@ class TestDealerAndEV(unittest.TestCase):
         self.assertGreater(ev, -0.03)
 
 
+class TestDoubling(unittest.TestCase):
+    def test_known_double_points(self):
+        # Hard 9 doubles vs 3-6 only; hard 10 vs 2-9; hard 11 vs 2-10
+        # (hitting 11 vs ace is the infinite-deck optimum).
+        self.assertEqual(
+            [bj.hit_stand_double_ev(9, False, u)["action"]
+             for u in (2, 3, 6, 7)], ["H", "D", "D", "H"])
+        self.assertEqual(
+            [bj.hit_stand_double_ev(10, False, u)["action"]
+             for u in (9, 10, 1)], ["D", "H", "H"])
+        self.assertEqual(
+            [bj.hit_stand_double_ev(11, False, u)["action"]
+             for u in (10, 1)], ["D", "H"])
+        # Soft 18 doubles vs 3-6, stands vs 2/7/8, hits vs 9/10/A.
+        self.assertEqual(
+            [bj.hit_stand_double_ev(18, True, u)["action"]
+             for u in (2, 6, 8, 9)], ["S", "D", "S", "H"])
+        # Never double hard 8 or hard 12+.
+        for total in (8, 12, 16, 20):
+            for up in bj.UPCARDS:
+                self.assertNotEqual(
+                    bj.hit_stand_double_ev(total, False, up)["action"], "D")
+
+    def test_doubling_closes_over_half_the_gap(self):
+        base = bj.overall_ev_hit_stand_only()
+        with_double = bj.overall_ev_with_doubling()
+        self.assertGreater(with_double, base)
+        self.assertLess(with_double, 0)
+        self.assertGreater((with_double - base) / -base, 0.5)
+        stats = bj.doubling_opportunity_stats()
+        self.assertAlmostEqual(
+            stats["gain_per_hand"], with_double - base, places=12)
+        self.assertGreater(stats["p_double_optimal"], 0.05)
+        self.assertLess(stats["p_double_optimal"], 0.15)
+
+
 class TestSimulation(unittest.TestCase):
     def test_seeded_reproducible(self):
         a = bj.simulate_initial(1000, seed=42)
@@ -97,6 +133,15 @@ class TestSimulation(unittest.TestCase):
         sim = bj.simulate_hit_until_target(200_000, 17, seed=7)
         p_bust_exact = sum(p for t, p in exact.items() if t > 21)
         self.assertLess(abs((sim > 21).mean() - p_bust_exact), 0.005)
+
+    def test_overall_payoff_simulation_approximates_exact(self):
+        for allow_double, exact in (
+            (False, bj.overall_ev_hit_stand_only()),
+            (True, bj.overall_ev_with_doubling()),
+        ):
+            payoffs = bj.simulate_overall_payoffs(
+                200_000, seed=11, allow_double=allow_double)
+            self.assertLess(abs(payoffs.mean() - exact), 0.01)
 
 
 if __name__ == "__main__":

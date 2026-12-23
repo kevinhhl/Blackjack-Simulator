@@ -12,6 +12,27 @@ peek, hit/stand only.
 
 ---
 
+## 2026-12-23 — Experiment 02: Doubling down
+
+- **Notebook:** `notebooks/02_doubling_down.ipynb`
+- **Commit:** `pending`
+- **Hypothesis:** adding doubling (first two cards, one card then stand,
+  2× bet) closes more than half the baseline −2.42% EV gap.
+- **Design:** exact DP for hit/stand/double at every total × upcard and
+  overall EV (S17, BJ 3:2, peek, infinite deck, pairs played as totals —
+  no split/surrender yet); seeded Monte Carlo validation, 1,000,000 hands
+  per configuration, seed 20261223. Monte Carlo vs exact: −0.080pp
+  (hit/stand, SE 0.098pp) and +0.038pp (with doubling, SE 0.111pp),
+  asserted within 0.30pp. All notebooks executed end-to-end, zero errors.
+- **Findings:** exact EV −2.42% → **−1.09%** per hand; gain **+1.33pp**,
+  i.e. **55.1%** of the baseline gap. Doubling optimal on 9.36% of hands
+  dealt, worth +0.143 units per double taken. Chart: hard 9 vs 3–6,
+  hard 10 vs 2–9, hard 11 vs 2–10 (hit vs ace, infinite-deck), soft
+  doubles vs dealer 3–6 concentrated at soft 15–18 (soft 13 only vs 6,
+  soft 18 stands vs 2).
+- **Conclusion:** hypothesis confirmed. Remaining −1.09% is for splitting,
+  surrender and finite-shoe effects to explain; pair splitting is next.
+
 ## 2026-12-23 — Baseline: Part 1 reperformed + dealer EV
 
 - **Notebook:** `notebooks/01_blackjack_part1_reperformed.ipynb`
@@ -31,8 +52,8 @@ peek, hit/stand only.
 
 ## Hypothesis queue (in order, unless results redirect)
 
-1. **Doubling down** — adding double (one card, then stand, 2× bet) closes
-   more than half the −2.42% gap; derive the optimal double chart.
+1. ~~**Doubling down**~~ — done 2026-12-23 (Experiment 02): closes 55.1%
+   of the −2.42% gap; optimal double chart derived.
 2. **Pair splitting** — split EV by pair/upcard (no resplit, split aces one
    card, double-after-split on/off); how much of the remaining gap it closes.
 3. **Surrender** — late vs early surrender EV and chart.
